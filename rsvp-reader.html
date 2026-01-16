@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RSVP Reader - Speed Reading App</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            min-height: 100vh;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            background: linear-gradient(90deg, #e94560, #ff6b6b);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .subtitle {
+            color: #888;
+            margin-bottom: 30px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 800px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        /* Drop Zone */
+        .drop-zone {
+            border: 3px dashed #e94560;
+            border-radius: 20px;
+            padding: 40px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: rgba(233, 69, 96, 0.05);
+        }
+
+        .drop-zone:hover, .drop-zone.dragover {
+            background: rgba(233, 69, 96, 0.15);
+            border-color: #ff6b6b;
+            transform: scale(1.02);
+        }
+
+        .drop-zone-icon {
+            font-size: 3rem;
+            margin-bottom: 15px;
+        }
+
+        .drop-zone p {
+            font-size: 1.1rem;
+            color: #ccc;
+        }
+
+        .drop-zone small {
+            color: #888;
+            display: block;
+            margin-top: 10px;
+        }
+
+        #fileInput {
+            display: none;
+        }
+
+        /* RSVP Display */
+        .rsvp-display {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            padding: 60px 40px;
+            text-align: center;
+            min-height: 250px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .rsvp-word {
+            font-size: 4rem;
+            font-weight: 700;
+            letter-spacing: 2px;
+            min-height: 80px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: opacity 0.05s ease;
+        }
+
+        .rsvp-word.highlight {
+            color: #e94560;
+        }
+
+        .rsvp-image {
+            max-width: 100%;
+            max-height: 300px;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .focal-point {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 4px;
+            height: 60px;
+            background: linear-gradient(to bottom, transparent, #e94560, transparent);
+            pointer-events: none;
+            opacity: 0.5;
+        }
+
+        .progress-container {
+            width: 100%;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+            margin-top: 30px;
+            overflow: hidden;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #e94560, #ff6b6b);
+            border-radius: 3px;
+            transition: width 0.1s linear;
+            width: 0%;
+        }
+
+        .word-counter {
+            margin-top: 10px;
+            color: #888;
+            font-size: 0.9rem;
+        }
+
+        /* Controls */
+        .controls {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            padding: 30px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .wpm-control {
+            margin-bottom: 25px;
+        }
+
+        .wpm-label {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        .wpm-label span {
+            font-size: 1.1rem;
+        }
+
+        .wpm-value {
+            background: rgba(233, 69, 96, 0.2);
+            padding: 8px 20px;
+            border-radius: 20px;
+            font-weight: 600;
+            color: #e94560;
+        }
+
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .slider-container span {
+            color: #888;
+            font-size: 0.9rem;
+            min-width: 50px;
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            flex: 1;
+            height: 8px;
+            border-radius: 4px;
+            background: rgba(255, 255, 255, 0.1);
+            outline: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #e94560, #ff6b6b);
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(233, 69, 96, 0.4);
+            transition: transform 0.2s ease;
+        }
+
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.1);
+        }
+
+        input[type="range"]::-moz-range-thumb {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #e94560, #ff6b6b);
+            cursor: pointer;
+            border: none;
+        }
+
+        .wpm-input-container {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 15px;
+            justify-content: center;
+        }
+
+        .wpm-input {
+            width: 100px;
+            padding: 10px 15px;
+            border: 2px solid rgba(233, 69, 96, 0.3);
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.05);
+            color: #fff;
+            font-size: 1.1rem;
+            text-align: center;
+            outline: none;
+            transition: border-color 0.3s ease;
+        }
+
+        .wpm-input:focus {
+            border-color: #e94560;
+        }
+
+        .playback-controls {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 12px 25px;
+            border: none;
+            border-radius: 12px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 500;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #e94560, #ff6b6b);
+            color: #fff;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(233, 69, 96, 0.4);
+        }
+
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+
+        .btn-icon {
+            font-size: 1.2rem;
+        }
+
+        /* Text Preview */
+        .text-preview {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            padding: 20px;
+            max-height: 200px;
+            overflow-y: auto;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .text-preview h3 {
+            margin-bottom: 15px;
+            color: #e94560;
+        }
+
+        .text-preview-content {
+            color: #aaa;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+
+        .text-preview-content img {
+            max-width: 100px;
+            max-height: 100px;
+            margin: 5px;
+            border-radius: 5px;
+            vertical-align: middle;
+        }
+
+        /* Keyboard shortcuts */
+        .shortcuts {
+            margin-top: 20px;
+            padding: 15px;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 10px;
+            font-size: 0.85rem;
+            color: #666;
+        }
+
+        .shortcuts h4 {
+            margin-bottom: 10px;
+            color: #888;
+        }
+
+        .shortcut-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            justify-content: center;
+        }
+
+        .shortcut {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        kbd {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-family: monospace;
+            font-size: 0.9em;
+        }
+
+        /* Hidden elements */
+        .hidden {
+            display: none !important;
+        }
+
+        /* Responsive */
+        @media (max-width: 600px) {
+            h1 {
+                font-size: 1.8rem;
+            }
+
+            .rsvp-word {
+                font-size: 2.5rem;
+            }
+
+            .rsvp-display {
+                padding: 40px 20px;
+            }
+
+            .playback-controls {
+                gap: 10px;
+            }
+
+            .btn {
+                padding: 10px 18px;
+                font-size: 0.9rem;
+            }
+        }
+
+        /* Paste area */
+        .paste-area {
+            margin-top: 15px;
+        }
+
+        .paste-btn {
+            width: 100%;
+            padding: 15px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 2px dashed rgba(255, 255, 255, 0.2);
+            border-radius: 10px;
+            color: #888;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .paste-btn:hover {
+            border-color: #e94560;
+            color: #e94560;
+        }
+
+        .text-input-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+
+        .modal-content {
+            background: #1a1a2e;
+            border-radius: 20px;
+            padding: 30px;
+            max-width: 600px;
+            width: 100%;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .modal-content h3 {
+            margin-bottom: 20px;
+            color: #e94560;
+        }
+
+        .modal-content textarea {
+            width: 100%;
+            height: 200px;
+            padding: 15px;
+            border: 2px solid rgba(233, 69, 96, 0.3);
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.05);
+            color: #fff;
+            font-size: 1rem;
+            resize: vertical;
+            outline: none;
+            font-family: inherit;
+        }
+
+        .modal-content textarea:focus {
+            border-color: #e94560;
+        }
+
+        .modal-buttons {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        /* Image gallery in content */
+        .image-indicator {
+            display: inline-block;
+            background: rgba(233, 69, 96, 0.2);
+            color: #e94560;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            margin: 2px;
+        }
+    </style>
+</head>
+<body>
+    <h1>RSVP Reader</h1>
+    <p class="subtitle">Rapid Serial Visual Presentation - Speed Reading</p>
+
+    <div class="container">
+        <!-- Drop Zone -->
+        <div class="drop-zone" id="dropZone">
+            <div class="drop-zone-icon">📄</div>
+            <p>Drop your file here or click to browse</p>
+            <small>Supports: TXT, HTML, and image files (PNG, JPG, GIF)</small>
+            <input type="file" id="fileInput" accept=".txt,.html,.htm,.png,.jpg,.jpeg,.gif,.webp" multiple>
+            <div class="paste-area">
+                <button class="paste-btn" id="pasteBtn">Or paste/type text directly</button>
+            </div>
+        </div>
+
+        <!-- Text Input Modal -->
+        <div class="text-input-modal hidden" id="textModal">
+            <div class="modal-content">
+                <h3>Enter or Paste Text</h3>
+                <textarea id="textInput" placeholder="Paste or type your text here..."></textarea>
+                <div class="modal-buttons">
+                    <button class="btn btn-secondary" id="cancelModal">Cancel</button>
+                    <button class="btn btn-primary" id="loadText">Load Text</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- RSVP Display -->
+        <div class="rsvp-display" id="rsvpDisplay">
+            <div class="focal-point"></div>
+            <div class="rsvp-word" id="rsvpWord">Load a file to begin</div>
+            <div class="progress-container">
+                <div class="progress-bar" id="progressBar"></div>
+            </div>
+            <div class="word-counter" id="wordCounter">0 / 0 words</div>
+        </div>
+
+        <!-- Controls -->
+        <div class="controls">
+            <div class="wpm-control">
+                <div class="wpm-label">
+                    <span>Reading Speed</span>
+                    <span class="wpm-value"><span id="wpmDisplay">300</span> WPM</span>
+                </div>
+                <div class="slider-container">
+                    <span>50</span>
+                    <input type="range" id="wpmSlider" min="50" max="1000" value="300" step="10">
+                    <span>1000</span>
+                </div>
+                <div class="wpm-input-container">
+                    <label for="wpmInput">Custom WPM:</label>
+                    <input type="number" id="wpmInput" class="wpm-input" min="10" max="2000" value="300">
+                </div>
+            </div>
+
+            <div class="playback-controls">
+                <button class="btn btn-secondary" id="prevBtn" disabled>
+                    <span class="btn-icon">⏮</span> Prev
+                </button>
+                <button class="btn btn-primary" id="playPauseBtn" disabled>
+                    <span class="btn-icon">▶</span> <span id="playPauseText">Play</span>
+                </button>
+                <button class="btn btn-secondary" id="nextBtn" disabled>
+                    Next <span class="btn-icon">⏭</span>
+                </button>
+                <button class="btn btn-secondary" id="resetBtn" disabled>
+                    <span class="btn-icon">↺</span> Reset
+                </button>
+            </div>
+        </div>
+
+        <!-- Text Preview -->
+        <div class="text-preview hidden" id="textPreview">
+            <h3>Content Preview</h3>
+            <div class="text-preview-content" id="previewContent"></div>
+        </div>
+
+        <!-- Keyboard Shortcuts -->
+        <div class="shortcuts">
+            <h4>Keyboard Shortcuts</h4>
+            <div class="shortcut-list">
+                <div class="shortcut"><kbd>Space</kbd> Play/Pause</div>
+                <div class="shortcut"><kbd>←</kbd> Previous</div>
+                <div class="shortcut"><kbd>→</kbd> Next</div>
+                <div class="shortcut"><kbd>R</kbd> Reset</div>
+                <div class="shortcut"><kbd>↑</kbd> Speed Up</div>
+                <div class="shortcut"><kbd>↓</kbd> Slow Down</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // State
+        let content = []; // Array of {type: 'word'|'image', value: string}
+        let currentIndex = 0;
+        let isPlaying = false;
+        let intervalId = null;
+        let wpm = 300;
+
+        // DOM Elements
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const rsvpWord = document.getElementById('rsvpWord');
+        const rsvpDisplay = document.getElementById('rsvpDisplay');
+        const progressBar = document.getElementById('progressBar');
+        const wordCounter = document.getElementById('wordCounter');
+        const wpmSlider = document.getElementById('wpmSlider');
+        const wpmInput = document.getElementById('wpmInput');
+        const wpmDisplay = document.getElementById('wpmDisplay');
+        const playPauseBtn = document.getElementById('playPauseBtn');
+        const playPauseText = document.getElementById('playPauseText');
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const textPreview = document.getElementById('textPreview');
+        const previewContent = document.getElementById('previewContent');
+        const pasteBtn = document.getElementById('pasteBtn');
+        const textModal = document.getElementById('textModal');
+        const textInput = document.getElementById('textInput');
+        const cancelModal = document.getElementById('cancelModal');
+        const loadTextBtn = document.getElementById('loadText');
+
+        // File Drop Handlers
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('dragover');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('dragover');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            handleFiles(e.dataTransfer.files);
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            handleFiles(e.target.files);
+        });
+
+        // Text Modal Handlers
+        pasteBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            textModal.classList.remove('hidden');
+            textInput.focus();
+        });
+
+        cancelModal.addEventListener('click', () => {
+            textModal.classList.add('hidden');
+            textInput.value = '';
+        });
+
+        loadTextBtn.addEventListener('click', () => {
+            const text = textInput.value.trim();
+            if (text) {
+                processText(text);
+                textModal.classList.add('hidden');
+                textInput.value = '';
+            }
+        });
+
+        textModal.addEventListener('click', (e) => {
+            if (e.target === textModal) {
+                textModal.classList.add('hidden');
+            }
+        });
+
+        // File Processing
+        async function handleFiles(files) {
+            content = [];
+            let textContent = '';
+            const imagePromises = [];
+
+            for (const file of files) {
+                if (file.type.startsWith('image/')) {
+                    // Handle image files
+                    imagePromises.push(readImageFile(file));
+                } else if (file.type === 'text/plain' || file.name.endsWith('.txt')) {
+                    // Handle text files
+                    textContent += await readTextFile(file) + ' ';
+                } else if (file.type === 'text/html' || file.name.endsWith('.html') || file.name.endsWith('.htm')) {
+                    // Handle HTML files
+                    const htmlContent = await readTextFile(file);
+                    const result = parseHTML(htmlContent);
+                    textContent += result.text + ' ';
+                    result.images.forEach(img => content.push({ type: 'image', value: img }));
+                }
+            }
+
+            // Wait for all images to load
+            const images = await Promise.all(imagePromises);
+            images.forEach(img => {
+                if (img) content.push({ type: 'image', value: img });
+            });
+
+            if (textContent.trim()) {
+                processText(textContent);
+            } else if (content.length > 0) {
+                // Only images
+                enableControls();
+                updateDisplay();
+                showPreview();
+            }
+        }
+
+        function readTextFile(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => resolve(e.target.result);
+                reader.onerror = reject;
+                reader.readAsText(file);
+            });
+        }
+
+        function readImageFile(file) {
+            return new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.onload = (e) => resolve(e.target.result);
+                reader.onerror = () => resolve(null);
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function parseHTML(html) {
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(html, 'text/html');
+
+            // Extract images
+            const images = [];
+            doc.querySelectorAll('img').forEach(img => {
+                if (img.src && img.src.startsWith('data:')) {
+                    images.push(img.src);
+                }
+            });
+
+            // Extract text
+            const text = doc.body ? doc.body.innerText : doc.innerText;
+
+            return { text, images };
+        }
+
+        function processText(text) {
+            // Clean and split text into words
+            const words = text
+                .replace(/[\r\n]+/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim()
+                .split(' ')
+                .filter(word => word.length > 0);
+
+            // Add words to content array
+            words.forEach(word => {
+                content.push({ type: 'word', value: word });
+            });
+
+            if (content.length > 0) {
+                currentIndex = 0;
+                enableControls();
+                updateDisplay();
+                showPreview();
+            }
+        }
+
+        function showPreview() {
+            textPreview.classList.remove('hidden');
+            let previewHTML = '';
+            let wordCount = 0;
+            let imageCount = 0;
+
+            content.forEach(item => {
+                if (item.type === 'word') {
+                    previewHTML += item.value + ' ';
+                    wordCount++;
+                } else if (item.type === 'image') {
+                    previewHTML += `<span class="image-indicator">[Image ${++imageCount}]</span> `;
+                }
+            });
+
+            previewContent.innerHTML = previewHTML;
+
+            // Truncate if too long
+            if (previewContent.innerText.length > 500) {
+                previewContent.innerHTML = previewHTML.substring(0, 500) + '...';
+            }
+        }
+
+        function enableControls() {
+            playPauseBtn.disabled = false;
+            prevBtn.disabled = false;
+            nextBtn.disabled = false;
+            resetBtn.disabled = false;
+        }
+
+        function updateDisplay() {
+            if (content.length === 0) {
+                rsvpWord.textContent = 'Load a file to begin';
+                return;
+            }
+
+            const item = content[currentIndex];
+
+            if (item.type === 'word') {
+                // Display word with ORP (Optimal Recognition Point) highlighting
+                const word = item.value;
+                rsvpWord.innerHTML = formatWordWithORP(word);
+            } else if (item.type === 'image') {
+                rsvpWord.innerHTML = `<img src="${item.value}" class="rsvp-image" alt="Image">`;
+            }
+
+            // Update progress
+            const progress = ((currentIndex + 1) / content.length) * 100;
+            progressBar.style.width = `${progress}%`;
+
+            // Update counter
+            const wordItems = content.filter(c => c.type === 'word').length;
+            const currentWordIndex = content.slice(0, currentIndex + 1).filter(c => c.type === 'word').length;
+            wordCounter.textContent = `${currentIndex + 1} / ${content.length} items (${currentWordIndex} / ${wordItems} words)`;
+        }
+
+        function formatWordWithORP(word) {
+            // ORP is typically around 30% into the word
+            const orpIndex = Math.min(Math.floor(word.length * 0.3), word.length - 1);
+
+            const before = word.substring(0, orpIndex);
+            const orp = word.charAt(orpIndex);
+            const after = word.substring(orpIndex + 1);
+
+            return `${before}<span class="highlight">${orp}</span>${after}`;
+        }
+
+        // Playback Controls
+        function play() {
+            if (content.length === 0) return;
+
+            isPlaying = true;
+            playPauseText.textContent = 'Pause';
+            playPauseBtn.querySelector('.btn-icon').textContent = '⏸';
+
+            const interval = 60000 / wpm; // milliseconds per word
+
+            intervalId = setInterval(() => {
+                const currentItem = content[currentIndex];
+
+                // For images, pause longer
+                let delay = interval;
+                if (currentItem.type === 'image') {
+                    delay = Math.max(interval * 3, 1500); // At least 1.5 seconds for images
+                }
+
+                currentIndex++;
+
+                if (currentIndex >= content.length) {
+                    pause();
+                    currentIndex = content.length - 1;
+                } else {
+                    updateDisplay();
+                }
+            }, interval);
+        }
+
+        function pause() {
+            isPlaying = false;
+            playPauseText.textContent = 'Play';
+            playPauseBtn.querySelector('.btn-icon').textContent = '▶';
+
+            if (intervalId) {
+                clearInterval(intervalId);
+                intervalId = null;
+            }
+        }
+
+        function togglePlayPause() {
+            if (isPlaying) {
+                pause();
+            } else {
+                // If at end, reset to beginning
+                if (currentIndex >= content.length - 1) {
+                    currentIndex = 0;
+                    updateDisplay();
+                }
+                play();
+            }
+        }
+
+        function prev() {
+            if (currentIndex > 0) {
+                currentIndex--;
+                updateDisplay();
+            }
+        }
+
+        function next() {
+            if (currentIndex < content.length - 1) {
+                currentIndex++;
+                updateDisplay();
+            }
+        }
+
+        function reset() {
+            pause();
+            currentIndex = 0;
+            updateDisplay();
+        }
+
+        // Event Listeners
+        playPauseBtn.addEventListener('click', togglePlayPause);
+        prevBtn.addEventListener('click', prev);
+        nextBtn.addEventListener('click', next);
+        resetBtn.addEventListener('click', reset);
+
+        // WPM Controls
+        function updateWPM(newWPM) {
+            wpm = Math.max(10, Math.min(2000, newWPM));
+            wpmSlider.value = Math.min(1000, wpm);
+            wpmInput.value = wpm;
+            wpmDisplay.textContent = wpm;
+
+            // Restart if playing
+            if (isPlaying) {
+                pause();
+                play();
+            }
+        }
+
+        wpmSlider.addEventListener('input', (e) => {
+            updateWPM(parseInt(e.target.value));
+        });
+
+        wpmInput.addEventListener('change', (e) => {
+            updateWPM(parseInt(e.target.value) || 300);
+        });
+
+        wpmInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                updateWPM(parseInt(e.target.value) || 300);
+                e.target.blur();
+            }
+        });
+
+        // Keyboard Shortcuts
+        document.addEventListener('keydown', (e) => {
+            // Don't trigger shortcuts when typing in input/textarea
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+                return;
+            }
+
+            switch(e.key) {
+                case ' ':
+                    e.preventDefault();
+                    togglePlayPause();
+                    break;
+                case 'ArrowLeft':
+                    e.preventDefault();
+                    prev();
+                    break;
+                case 'ArrowRight':
+                    e.preventDefault();
+                    next();
+                    break;
+                case 'r':
+                case 'R':
+                    e.preventDefault();
+                    reset();
+                    break;
+                case 'ArrowUp':
+                    e.preventDefault();
+                    updateWPM(wpm + 25);
+                    break;
+                case 'ArrowDown':
+                    e.preventDefault();
+                    updateWPM(wpm - 25);
+                    break;
+            }
+        });
+
+        // Click on RSVP display to toggle play/pause
+        rsvpDisplay.addEventListener('click', () => {
+            if (content.length > 0) {
+                togglePlayPause();
+            }
+        });
+    </script>
+</body>
+</html>
