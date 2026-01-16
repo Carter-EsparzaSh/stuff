@@ -25,6 +25,10 @@
       {
         "command": "rsvp-reader.openReader",
         "title": "RSVP: Open Reader Panel"
+      },
+      {
+        "command": "rsvp-reader.openPDF",
+        "title": "RSVP: Open PDF File"
       }
     ],
     "menus": {

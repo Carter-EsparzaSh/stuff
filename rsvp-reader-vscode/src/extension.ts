@@ -1,4 +1,6 @@
 import * as vscode from 'vscode';
+import * as fs from 'fs';
+import * as path from 'path';
 
 let currentPanel: vscode.WebviewPanel | undefined = undefined;
 
@@ -52,6 +54,49 @@ export function activate(context: vscode.ExtensionContext) {
 
             createOrShowPanel(context);
             sendTextToPanel(text, 'Selection');
+        })
+    );
+
+    // Command: Open PDF File
+    context.subscriptions.push(
+        vscode.commands.registerCommand('rsvp-reader.openPDF', async () => {
+            const options: vscode.OpenDialogOptions = {
+                canSelectMany: false,
+                openLabel: 'Open PDF',
+                filters: {
+                    'PDF files': ['pdf'],
+                    'Text files': ['txt'],
+                    'All files': ['*']
+                }
+            };
+
+            const fileUri = await vscode.window.showOpenDialog(options);
+            if (fileUri && fileUri[0]) {
+                const filePath = fileUri[0].fsPath;
+                const fileName = path.basename(filePath);
+                const ext = path.extname(filePath).toLowerCase();
+
+                createOrShowPanel(context);
+
+                if (ext === '.pdf') {
+                    // Read PDF as base64 and send to webview
+                    try {
+                        const pdfBuffer = fs.readFileSync(filePath);
+                        const base64 = pdfBuffer.toString('base64');
+                        sendPDFToPanel(base64, fileName);
+                    } catch (err) {
+                        vscode.window.showErrorMessage(`Error reading PDF: ${err}`);
+                    }
+                } else {
+                    // Read as text
+                    try {
+                        const text = fs.readFileSync(filePath, 'utf-8');
+                        sendTextToPanel(text, fileName);
+                    } catch (err) {
+                        vscode.window.showErrorMessage(`Error reading file: ${err}`);
+                    }
+                }
+            }
         })
     );
 }
@@ -113,14 +158,25 @@ function sendTextToPanel(text: string, source: string) {
     }
 }
 
+function sendPDFToPanel(base64: string, source: string) {
+    if (currentPanel) {
+        currentPanel.webview.postMessage({
+            command: 'loadPDF',
+            data: base64,
+            source: source
+        });
+    }
+}
+
 function getWebviewContent(): string {
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com; connect-src https://cdnjs.cloudflare.com;">
     <title>RSVP Reader</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <style>
         * {
             margin: 0;
@@ -166,14 +222,41 @@ function getWebviewContent(): string {
             flex: 1;
         }
 
+        /* Loading indicator */
+        .loading {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 15px;
+            color: var(--vscode-textLink-foreground);
+        }
+
+        .loading.visible {
+            display: flex;
+        }
+
+        .spinner {
+            width: 20px;
+            height: 20px;
+            border: 2px solid var(--vscode-textBlockQuote-background);
+            border-top-color: var(--vscode-textLink-foreground);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
         /* RSVP Display */
         .rsvp-display {
-            background: var(--vscode-input-background);
+            background: #1e1e1e;
             border: 1px solid var(--vscode-input-border);
             border-radius: 10px;
             padding: 50px 30px;
             text-align: center;
-            min-height: 200px;
+            min-height: 220px;
             display: flex;
             flex-direction: column;
             justify-content: center;
@@ -182,31 +265,41 @@ function getWebviewContent(): string {
             cursor: pointer;
         }
 
+        /* Focal point markers - top and bottom */
+        .focal-marker {
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 2px;
+            height: 15px;
+            background: #ff0000;
+        }
+
+        .focal-marker.top {
+            top: 15px;
+        }
+
+        .focal-marker.bottom {
+            bottom: 80px;
+        }
+
         .rsvp-word {
-            font-size: 3.5rem;
+            font-size: 4rem;
             font-weight: 700;
-            letter-spacing: 2px;
-            min-height: 70px;
+            letter-spacing: 3px;
+            min-height: 80px;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-family: var(--vscode-editor-font-family), monospace;
+            font-family: 'Courier New', Courier, monospace;
+            color: #ffffff;
         }
 
-        .rsvp-word .highlight {
-            color: var(--vscode-textLink-foreground);
-        }
-
-        .focal-line {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            width: 3px;
-            height: 50px;
-            background: linear-gradient(to bottom, transparent, var(--vscode-textLink-foreground), transparent);
-            pointer-events: none;
-            opacity: 0.4;
+        /* ORP - The RED focal letter - KEY FEATURE OF RSVP */
+        .rsvp-word .orp {
+            color: #ff0000;
+            font-weight: 900;
+            text-shadow: 0 0 8px rgba(255, 0, 0, 0.4);
         }
 
         .progress-container {
@@ -220,8 +313,7 @@ function getWebviewContent(): string {
 
         .progress-bar {
             height: 100%;
-            background: var(--vscode-progressBar-background);
-            background: var(--vscode-textLink-foreground);
+            background: #ff0000;
             border-radius: 3px;
             transition: width 0.1s linear;
             width: 0%;
@@ -286,12 +378,12 @@ function getWebviewContent(): string {
             width: 18px;
             height: 18px;
             border-radius: 50%;
-            background: var(--vscode-button-background);
+            background: #ff0000;
             cursor: pointer;
         }
 
         input[type="range"]::-webkit-slider-thumb:hover {
-            background: var(--vscode-button-hoverBackground);
+            background: #ff3333;
         }
 
         .wpm-input-row {
@@ -338,12 +430,12 @@ function getWebviewContent(): string {
         }
 
         .btn-primary {
-            background: var(--vscode-button-background);
-            color: var(--vscode-button-foreground);
+            background: #ff0000;
+            color: #ffffff;
         }
 
         .btn-primary:hover {
-            background: var(--vscode-button-hoverBackground);
+            background: #cc0000;
         }
 
         .btn-secondary {
@@ -415,12 +507,19 @@ function getWebviewContent(): string {
 
     <div class="container">
         <div class="source-info" id="sourceInfo">
-            No text loaded - Use commands to load text
+            No text loaded - Use commands to load text or PDF
+        </div>
+
+        <!-- Loading indicator -->
+        <div class="loading" id="loadingIndicator">
+            <div class="spinner"></div>
+            <span id="loadingText">Loading...</span>
         </div>
 
         <!-- RSVP Display -->
         <div class="rsvp-display" id="rsvpDisplay" title="Click to play/pause">
-            <div class="focal-line"></div>
+            <div class="focal-marker top"></div>
+            <div class="focal-marker bottom"></div>
             <div class="rsvp-word" id="rsvpWord">Ready to read</div>
             <div class="progress-container">
                 <div class="progress-bar" id="progressBar"></div>
@@ -466,9 +565,10 @@ function getWebviewContent(): string {
         <!-- Instructions when no text loaded -->
         <div class="instructions" id="instructions">
             <p><strong>How to use:</strong></p>
-            <p>1. Open a file or select text in the editor</p>
-            <p>2. Right-click and choose <code>RSVP: Read Current File</code> or <code>RSVP: Read Selected Text</code></p>
-            <p>3. Or use keyboard shortcuts: <kbd>Ctrl+Alt+R</kbd> for file, <kbd>Ctrl+Shift+R</kbd> for selection</p>
+            <p>1. Open a text file or select text in the editor</p>
+            <p>2. Use <code>RSVP: Read Current File</code> or <code>RSVP: Read Selected Text</code></p>
+            <p>3. Or use <code>RSVP: Open PDF File</code> to read a PDF</p>
+            <p>4. Keyboard: <kbd>Ctrl+Alt+R</kbd> for file, <kbd>Ctrl+Shift+R</kbd> for selection</p>
         </div>
 
         <!-- Shortcuts -->
@@ -486,6 +586,9 @@ function getWebviewContent(): string {
     </div>
 
     <script>
+        // Initialize PDF.js worker
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
         const vscode = acquireVsCodeApi();
 
         // State
@@ -510,16 +613,61 @@ function getWebviewContent(): string {
         const resetBtn = document.getElementById('resetBtn');
         const sourceInfo = document.getElementById('sourceInfo');
         const instructions = document.getElementById('instructions');
+        const loadingIndicator = document.getElementById('loadingIndicator');
+        const loadingText = document.getElementById('loadingText');
+
+        function showLoading(text) {
+            loadingText.textContent = text;
+            loadingIndicator.classList.add('visible');
+        }
+
+        function hideLoading() {
+            loadingIndicator.classList.remove('visible');
+        }
 
         // Handle messages from extension
-        window.addEventListener('message', event => {
+        window.addEventListener('message', async event => {
             const message = event.data;
             switch (message.command) {
                 case 'loadText':
                     loadText(message.text, message.source);
                     break;
+                case 'loadPDF':
+                    await loadPDF(message.data, message.source);
+                    break;
             }
         });
+
+        async function loadPDF(base64Data, source) {
+            showLoading('Loading PDF...');
+            try {
+                // Convert base64 to Uint8Array
+                const binaryString = atob(base64Data);
+                const bytes = new Uint8Array(binaryString.length);
+                for (let i = 0; i < binaryString.length; i++) {
+                    bytes[i] = binaryString.charCodeAt(i);
+                }
+
+                const pdf = await pdfjsLib.getDocument(bytes).promise;
+                let fullText = '';
+                const totalPages = pdf.numPages;
+
+                for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
+                    loadingText.textContent = 'Loading PDF... (page ' + pageNum + '/' + totalPages + ')';
+                    const page = await pdf.getPage(pageNum);
+                    const textContent = await page.getTextContent();
+                    const pageText = textContent.items.map(item => item.str).join(' ');
+                    fullText += pageText + ' ';
+                }
+
+                hideLoading();
+                loadText(fullText, source);
+            } catch (err) {
+                hideLoading();
+                sourceInfo.textContent = 'Error loading PDF: ' + err.message;
+                vscode.postMessage({ command: 'error', text: 'Error loading PDF: ' + err.message });
+            }
+        }
 
         function loadText(text, source) {
             // Parse text into words
@@ -564,13 +712,25 @@ function getWebviewContent(): string {
             wordCounter.textContent = (currentIndex + 1) + ' / ' + words.length + ' words';
         }
 
+        // ORP - Optimal Recognition Point calculation
+        // This determines which letter is shown in RED
+        function getORPIndex(word) {
+            const len = word.length;
+            if (len <= 1) return 0;
+            if (len <= 5) return 1;
+            if (len <= 9) return 2;
+            if (len <= 13) return 3;
+            return 4;
+        }
+
         function formatWordWithORP(word) {
-            // ORP (Optimal Recognition Point) - typically around 30% into the word
-            const orpIndex = Math.min(Math.floor(word.length * 0.3), word.length - 1);
+            // Get the ORP index - this letter will be RED
+            const orpIndex = getORPIndex(word);
             const before = word.substring(0, orpIndex);
             const orp = word.charAt(orpIndex);
             const after = word.substring(orpIndex + 1);
-            return before + '<span class="highlight">' + orp + '</span>' + after;
+            // The ORP letter is bright RED - the key feature of RSVP
+            return before + '<span class="orp">' + orp + '</span>' + after;
         }
 
         function play() {
