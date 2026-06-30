@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>New Tab</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    :root {
+      --aero-blue: #3aa6e0;
+      --aero-blue-dark: #1d6fa5;
+      --glass: rgba(255, 255, 255, 0.35);
+      --glass-strong: rgba(255, 255, 255, 0.55);
+      --glass-border: rgba(255, 255, 255, 0.7);
+      --text: #103040;
+      --text-soft: #3a5a6a;
+    }
+
+    html, body {
+      height: 100%;
+    }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      color: var(--text);
+      min-height: 100vh;
+      /* Frutiger Aero wallpaper with a soft aqua gradient fallback */
+      background:
+        linear-gradient(180deg, rgba(120, 200, 240, 0.25), rgba(60, 140, 200, 0.35)),
+        url("Images/wallpaper.jpeg") center / cover no-repeat fixed,
+        linear-gradient(180deg, #8fd3f4, #2f80b8);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 16px 60px;
+    }
+
+    /* ---------- header / search ---------- */
+
+    .top {
+      width: 100%;
+      max-width: 640px;
+      text-align: center;
+      margin-bottom: 34px;
+    }
+
+    .logo {
+      width: 120px;
+      height: auto;
+      margin: 0 auto 18px;
+      display: block;
+      filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.25));
+    }
+
+    .search-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--glass-strong);
+      border: 1px solid var(--glass-border);
+      border-radius: 999px;
+      padding: 8px 8px 8px 22px;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow:
+        0 8px 26px rgba(20, 70, 110, 0.30),
+        inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    }
+
+    #research {
+      flex: 1;
+      border: none;
+      outline: none;
+      background: transparent;
+      font-size: 17px;
+      color: var(--text);
+    }
+
+    #research::placeholder { color: var(--text-soft); }
+
+    #search {
+      border: none;
+      cursor: pointer;
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: var(--aero-blue) url("Images/go_button.png") center / 60% no-repeat;
+      box-shadow:
+        0 3px 8px rgba(20, 70, 110, 0.4),
+        inset 0 1px 0 rgba(255, 255, 255, 0.6);
+      transition: transform 0.12s ease, filter 0.12s ease;
+      /* keep an accessible label even though the icon carries the meaning */
+      font-size: 0;
+      color: transparent;
+    }
+
+    #search:hover { filter: brightness(1.08); transform: scale(1.05); }
+    #search:active { transform: scale(0.96); }
+
+    /* ---------- section panels ---------- */
+
+    .panels {
+      width: 100%;
+      max-width: 640px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    .panel {
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      border-radius: 18px;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow:
+        0 10px 30px rgba(20, 70, 110, 0.28),
+        inset 0 1px 0 rgba(255, 255, 255, 0.7);
+      overflow: hidden;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 18px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.15));
+      border-bottom: 1px solid rgba(255, 255, 255, 0.5);
+    }
+
+    .panel-header h2 {
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 0.2px;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
+    }
+
+    .panel-header .spacer { flex: 1; }
+
+    .collapse-btn {
+      border: none;
+      background: rgba(255, 255, 255, 0.5);
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 14px;
+      line-height: 1;
+      color: var(--aero-blue-dark);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+    }
+    .collapse-btn:hover { background: rgba(255, 255, 255, 0.75); }
+
+    .panel-body { padding: 8px 10px 12px; }
+
+    /* collapsible */
+    .panel.collapsed .panel-body { display: none; }
+
+    /* ---------- site lists ---------- */
+
+    ul.site-list { list-style: none; }
+
+    .site-row {
+      display: flex;
+      align-items: center;
+      border-radius: 12px;
+      transition: background 0.12s ease;
+    }
+    .site-row:hover { background: rgba(255, 255, 255, 0.45); }
+
+    .site-link {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 9px 10px;
+      text-decoration: none;
+      color: var(--text);
+      min-width: 0; /* allow truncation */
+    }
+
+    .favicon {
+      width: 24px;
+      height: 24px;
+      flex: 0 0 24px;
+      border-radius: 6px;
+      object-fit: contain;
+      background: rgba(255, 255, 255, 0.6);
+    }
+
+    .favicon-letter {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    .site-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .site-title {
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .site-url {
+      font-size: 12px;
+      color: var(--text-soft);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .delete-btn {
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      font-size: 20px;
+      line-height: 1;
+      color: #b23b3b;
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      margin-right: 6px;
+      flex: 0 0 auto;
+    }
+    .delete-btn:hover { background: rgba(178, 59, 59, 0.15); }
+
+    .empty {
+      padding: 14px 12px;
+      color: var(--text-soft);
+      font-size: 13px;
+      font-style: italic;
+    }
+
+    /* ---------- add-favorite form ---------- */
+
+    .fav-form {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 4px 6px 10px;
+    }
+
+    .fav-form input {
+      flex: 1 1 160px;
+      min-width: 0;
+      border: 1px solid rgba(255, 255, 255, 0.8);
+      background: rgba(255, 255, 255, 0.7);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 14px;
+      color: var(--text);
+      outline: none;
+    }
+    .fav-form input:focus { background: #fff; }
+
+    .fav-form button {
+      flex: 0 0 auto;
+      border: none;
+      cursor: pointer;
+      background: var(--aero-blue);
+      color: #fff;
+      font-weight: 600;
+      font-size: 14px;
+      padding: 9px 18px;
+      border-radius: 10px;
+      box-shadow:
+        0 3px 8px rgba(20, 70, 110, 0.35),
+        inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    }
+    .fav-form button:hover { filter: brightness(1.07); }
+    .fav-form button:active { transform: scale(0.98); }
+  </style>
+</head>
+<body>
+  <div class="top">
+    <img class="logo" src="Images/logo.svg" alt="Frutiger Aero">
+    <div class="search-bar">
+      <input type="text" id="research" placeholder="Search the web…" autofocus
+             autocomplete="off" spellcheck="false">
+      <button id="search" type="button">Go</button>
+    </div>
+  </div>
+
+  <div class="panels">
+    <!-- Recent Websites (collapsible, auto-populated) -->
+    <section class="panel" id="recent-section">
+      <div class="panel-header">
+        <h2>Recent Websites</h2>
+        <span class="spacer"></span>
+        <button class="collapse-btn" id="recent-toggle" type="button"
+                aria-expanded="true" aria-controls="recent-list" title="Collapse / expand">▾</button>
+      </div>
+      <div class="panel-body">
+        <p class="empty" id="recent-empty" style="display:none;">
+          No recent websites yet. Browse a few pages and they'll show up here.
+        </p>
+        <ul class="site-list" id="recent-list"></ul>
+      </div>
+    </section>
+
+    <!-- Favorite Websites (manual, persisted) -->
+    <section class="panel" id="favorites-section">
+      <div class="panel-header">
+        <h2>Favorite Websites</h2>
+      </div>
+      <div class="panel-body">
+        <form class="fav-form" id="favorite-form">
+          <input type="text" id="fav-name" placeholder="Name (optional)" autocomplete="off">
+          <input type="text" id="fav-url" placeholder="example.com" autocomplete="off" required>
+          <button type="submit">Add</button>
+        </form>
+        <p class="empty" id="favorites-empty" style="display:none;">
+          No favorites yet. Add a site above to pin it here.
+        </p>
+        <ul class="site-list" id="favorites-list"></ul>
+      </div>
+    </section>
+  </div>
+
+  <script src="tab.js"></script>
+  <script src="sections.js"></script>
+</body>
+</html>

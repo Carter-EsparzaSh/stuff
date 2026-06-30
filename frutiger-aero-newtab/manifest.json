@@ -1,0 +1,28 @@
+{
+  "manifest_version": 2,
+  "name": "Frutiger Aero New Tab",
+  "version": "1.1",
+  "description": "The Future We Were Promised!",
+  "permissions": [
+    "storage",
+    "history"
+  ],
+  "chrome_url_overrides": {
+    "newtab": "NewTab.html"
+  },
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "frutigeraero-newtab@example.com",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    }
+  }
+}
