@@ -1,7 +1,8 @@
 // sections.js
 // Recent Websites -> full rows in the sidebar (collapsible).
 // Favorite Websites -> add form stays in the sidebar (collapsible); the saved
-// sites render as favicons under the search bar.
+// sites render as favicons under the search bar. Right-click a favicon (or use
+// the hover ... button) to change its icon or remove it.
 
 const api = (typeof browser !== "undefined") ? browser : chrome;
 
@@ -47,6 +48,34 @@ function buildFavicon(url, title) {
 
 function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
 
+// Read a user-chosen image file and downscale it to a 64x64 PNG data URL so it
+// stays small in extension storage.
+function fileToIcon(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = reject;
+      img.onload = () => {
+        const size = 64;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        const scale = Math.min(size / img.width, size / img.height);
+        const w = img.width * scale;
+        const h = img.height * scale;
+        ctx.clearRect(0, 0, size, size);
+        ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+        resolve(canvas.toDataURL("image/png"));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 // ---------- Recent Websites (sidebar rows) ----------
 
 function buildSiteRow(site) {
@@ -90,26 +119,46 @@ async function getFavorites() {
   return Array.isArray(stored.favorites) ? stored.favorites : [];
 }
 
+// Use a custom uploaded icon if present, otherwise the live favicon.
+function buildChipIcon(fav) {
+  if (fav.icon) {
+    const img = document.createElement("img");
+    img.className = "favicon";
+    img.alt = "";
+    img.src = fav.icon;
+    return img;
+  }
+  return buildFavicon(fav.url, fav.title);
+}
+
 function buildFavChip(fav, index) {
   const chip = document.createElement("a");
   chip.className = "fav-chip";
   chip.href = fav.url;
   chip.title = (fav.title ? fav.title + " — " : "") + fav.url;
-  chip.appendChild(buildFavicon(fav.url, fav.title));
+  chip.appendChild(buildChipIcon(fav));
 
-  const del = document.createElement("button");
-  del.className = "chip-delete";
-  del.type = "button";
-  del.title = "Remove from favorites";
-  del.setAttribute("aria-label", "Remove from favorites");
-  del.textContent = "×";
-  del.addEventListener("click", async (e) => {
+  // Hover "..." button -> options menu (kept subtle so delete isn't one click).
+  const more = document.createElement("button");
+  more.className = "chip-menu-btn";
+  more.type = "button";
+  more.title = "Options";
+  more.setAttribute("aria-label", "Favorite options");
+  more.textContent = "⋯"; // horizontal ellipsis
+  more.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
-    await deleteFavorite(index);
-    renderFavorites();
+    const r = more.getBoundingClientRect();
+    openChipMenu(r.left, r.bottom + 4, index, fav);
   });
-  chip.appendChild(del);
+  chip.appendChild(more);
+
+  // Right-click also opens the menu.
+  chip.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    openChipMenu(e.clientX, e.clientY, index, fav);
+  });
+
   return chip;
 }
 
@@ -140,12 +189,111 @@ async function deleteFavorite(index) {
   await api.storage.local.set({ favorites });
 }
 
+async function setFavoriteIcon(index, dataUrl) {
+  const favorites = await getFavorites();
+  if (index < 0 || index >= favorites.length) return;
+  favorites[index].icon = dataUrl;
+  await api.storage.local.set({ favorites });
+}
+
+// ---------- favorite options menu + icon upload ----------
+
+let chipMenuEl = null;
+let iconFileInput = null;
+let pendingIconIndex = -1;
+
+function ensureFileInput() {
+  if (iconFileInput) return iconFileInput;
+  iconFileInput = document.createElement("input");
+  iconFileInput.type = "file";
+  iconFileInput.accept = "image/*";
+  iconFileInput.style.display = "none";
+  iconFileInput.addEventListener("change", async () => {
+    const file = iconFileInput.files && iconFileInput.files[0];
+    iconFileInput.value = "";
+    if (!file || pendingIconIndex < 0) return;
+    const idx = pendingIconIndex;
+    pendingIconIndex = -1;
+    try {
+      const icon = await fileToIcon(file);
+      await setFavoriteIcon(idx, icon);
+    } catch (e) {
+      console.error("icon upload failed:", e);
+    }
+  });
+  document.body.appendChild(iconFileInput);
+  return iconFileInput;
+}
+
+function pickIconFor(index) {
+  ensureFileInput();
+  pendingIconIndex = index;
+  iconFileInput.click();
+}
+
+function closeChipMenu() {
+  if (chipMenuEl) chipMenuEl.style.display = "none";
+}
+
+function ensureChipMenu() {
+  if (chipMenuEl) return chipMenuEl;
+  chipMenuEl = document.createElement("div");
+  chipMenuEl.className = "chip-menu";
+  chipMenuEl.style.display = "none";
+
+  const change = document.createElement("button");
+  change.type = "button";
+  change.className = "chip-menu-item";
+  change.textContent = "Change icon…";
+
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "chip-menu-item danger";
+  remove.textContent = "Remove favorite";
+
+  chipMenuEl.appendChild(change);
+  chipMenuEl.appendChild(remove);
+  document.body.appendChild(chipMenuEl);
+  chipMenuEl._change = change;
+  chipMenuEl._remove = remove;
+
+  document.addEventListener("click", closeChipMenu);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeChipMenu(); });
+  window.addEventListener("blur", closeChipMenu);
+  return chipMenuEl;
+}
+
+function openChipMenu(x, y, index, fav) {
+  const menu = ensureChipMenu();
+  menu._change.onclick = (e) => {
+    e.stopPropagation();
+    closeChipMenu();
+    pickIconFor(index);
+  };
+  menu._remove.onclick = async (e) => {
+    e.stopPropagation();
+    closeChipMenu();
+    const name = fav.title || fav.url;
+    if (window.confirm('Remove "' + name + '" from favorites?')) {
+      await deleteFavorite(index);
+    }
+  };
+  // Keep the menu on-screen.
+  menu.style.display = "block";
+  const mw = menu.offsetWidth || 160;
+  const mh = menu.offsetHeight || 80;
+  const left = Math.min(x, window.innerWidth - mw - 8);
+  const top = Math.min(y, window.innerHeight - mh - 8);
+  menu.style.left = Math.max(8, left) + "px";
+  menu.style.top = Math.max(8, top) + "px";
+}
+
 // ---------- collapsible (shared by both panels) ----------
 
 function setCollapsed(section, toggle, collapsed) {
   section.classList.toggle("collapsed", collapsed);
+  toggle.classList.toggle("is-collapsed", collapsed);
   toggle.setAttribute("aria-expanded", String(!collapsed));
-  toggle.textContent = collapsed ? "▸" : "▾"; // > / v
 }
 
 async function initCollapsible(sectionId, toggleId, storageKey) {

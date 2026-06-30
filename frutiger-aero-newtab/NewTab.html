@@ -23,10 +23,7 @@
                 gap: 16px;
             }
 
-            .search-row {
-                display: flex;
-                gap: 8px;
-            }
+            .search-row { display: flex; gap: 8px; }
 
             /* ---------- favorites favicon bar (under the search) ---------- */
             .favorites-bar {
@@ -53,9 +50,9 @@
                 transition: transform 0.12s ease, background 0.12s ease;
             }
             .fav-chip:hover { transform: translateY(-2px); background: rgba(255, 255, 255, 0.55); }
-            .fav-chip .favicon { width: 28px; height: 28px; border-radius: 6px; background: transparent; }
+            .fav-chip .favicon { width: 28px; height: 28px; border-radius: 6px; background: transparent; object-fit: contain; }
             .fav-chip .favicon-letter { width: 28px; height: 28px; font-size: 15px; }
-            .fav-chip .chip-delete {
+            .fav-chip .chip-menu-btn {
                 position: absolute;
                 top: -6px;
                 right: -6px;
@@ -64,9 +61,9 @@
                 padding: 0;
                 border: none;
                 border-radius: 50%;
-                background: #b23b3b;
+                background: rgba(20, 70, 110, 0.85);
                 color: #fff;
-                font-size: 12px;
+                font-size: 11px;
                 line-height: 1;
                 cursor: pointer;
                 display: none;
@@ -74,7 +71,37 @@
                 justify-content: center;
                 box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
             }
-            .fav-chip:hover .chip-delete { display: inline-flex; }
+            .fav-chip:hover .chip-menu-btn { display: inline-flex; }
+
+            /* right-click / "..." options menu */
+            .chip-menu {
+                position: fixed;
+                z-index: 1000;
+                min-width: 160px;
+                padding: 4px;
+                background: rgba(255, 255, 255, 0.96);
+                backdrop-filter: blur(8px);
+                -webkit-backdrop-filter: blur(8px);
+                border: 1px solid rgba(255, 255, 255, 0.85);
+                border-radius: 10px;
+                box-shadow: 0 8px 24px rgba(10, 70, 110, 0.35);
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            }
+            .chip-menu-item {
+                display: block;
+                width: 100%;
+                text-align: left;
+                border: none;
+                background: transparent;
+                padding: 8px 10px;
+                font-size: 13px;
+                color: #103040;
+                border-radius: 7px;
+                cursor: pointer;
+            }
+            .chip-menu-item:hover { background: rgba(58, 166, 224, 0.18); }
+            .chip-menu-item.danger { color: #b23b3b; }
+            .chip-menu-item.danger:hover { background: rgba(178, 59, 59, 0.15); }
 
             /* ---------- Recent + Favorites side panel ---------- */
             .sidebar {
@@ -123,19 +150,26 @@
 
             .panel-header .spacer { flex: 1; }
 
+            /* collapse buttons use Vista icons */
             .collapse-btn {
                 border: none;
-                background: rgba(255, 255, 255, 0.5);
-                width: 26px;
-                height: 26px;
-                border-radius: 8px;
+                background-color: transparent;
+                background-repeat: no-repeat;
+                background-position: center;
+                background-size: contain;
+                width: 30px;
+                height: 30px;
+                padding: 0;
                 cursor: pointer;
-                font-size: 13px;
-                line-height: 1;
-                color: #1d6fa5;
-                box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+                font-size: 0;
+                color: transparent;
+                filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25));
+                transition: transform 0.12s ease, opacity 0.12s ease;
             }
-            .collapse-btn:hover { background: rgba(255, 255, 255, 0.75); }
+            .collapse-btn:hover { transform: scale(1.12); }
+            .collapse-btn.is-collapsed { opacity: 0.5; }
+            #recent-toggle { background-image: url("./Images/vista_netcenter.png"); }
+            #favorites-toggle { background-image: url("./Images/vista_messenger.png"); }
 
             .panel-body { padding: 6px 8px 10px; }
             .panel.collapsed .panel-body { display: none; }
@@ -270,7 +304,7 @@
                     <h2>Recent Websites</h2>
                     <span class="spacer"></span>
                     <button class="collapse-btn" id="recent-toggle" type="button"
-                        aria-expanded="true" aria-controls="recent-list" title="Collapse / expand">▾</button>
+                        aria-expanded="true" aria-controls="recent-list" title="Collapse / expand"></button>
                 </div>
                 <div class="panel-body">
                     <p class="empty" id="recent-empty" style="display:none;">
@@ -286,7 +320,7 @@
                     <h2>Favorite Websites</h2>
                     <span class="spacer"></span>
                     <button class="collapse-btn" id="favorites-toggle" type="button"
-                        aria-expanded="true" aria-controls="favorite-form" title="Collapse / expand">▾</button>
+                        aria-expanded="true" aria-controls="favorite-form" title="Collapse / expand"></button>
                 </div>
                 <div class="panel-body">
                     <form class="fav-form" id="favorite-form">
@@ -296,6 +330,7 @@
                     </form>
                     <p class="empty" id="favorites-empty" style="display:none;">
                         No favorites yet. Add one above — it'll appear under the search bar.
+                        Right-click a favorite to change its icon or remove it.
                     </p>
                 </div>
             </section>
