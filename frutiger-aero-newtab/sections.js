@@ -3,6 +3,7 @@
 // Favorite Websites -> add form stays in the sidebar (collapsible); the saved
 // sites render as favicons under the search bar. Right-click a favicon (or use
 // the hover ... button) to change its icon or remove it.
+// Appearance (gear button, bottom-left) -> upload/reset a custom logo and wallpaper.
 
 const api = (typeof browser !== "undefined") ? browser : chrome;
 
@@ -48,8 +49,33 @@ function buildFavicon(url, title) {
 
 function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
 
-// Read a user-chosen image file and downscale it to a 64x64 PNG data URL so it
-// stays small in extension storage.
+// Read an image file and return a downscaled data URL.
+// maxDim caps the largest side; mime/quality control the output format.
+function fileToScaledDataUrl(file, maxDim, mime, quality) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = reject;
+      img.onload = () => {
+        let w = img.width, h = img.height;
+        const scale = Math.min(1, maxDim / Math.max(w, h));
+        w = Math.max(1, Math.round(w * scale));
+        h = Math.max(1, Math.round(h * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL(mime, quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+// A favicon-sized (64x64, contained) icon for favorites.
 function fileToIcon(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -60,12 +86,10 @@ function fileToIcon(file) {
       img.onload = () => {
         const size = 64;
         const canvas = document.createElement("canvas");
-        canvas.width = size;
-        canvas.height = size;
+        canvas.width = size; canvas.height = size;
         const ctx = canvas.getContext("2d");
         const scale = Math.min(size / img.width, size / img.height);
-        const w = img.width * scale;
-        const h = img.height * scale;
+        const w = img.width * scale, h = img.height * scale;
         ctx.clearRect(0, 0, size, size);
         ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
         resolve(canvas.toDataURL("image/png"));
@@ -119,7 +143,6 @@ async function getFavorites() {
   return Array.isArray(stored.favorites) ? stored.favorites : [];
 }
 
-// Use a custom uploaded icon if present, otherwise the live favicon.
 function buildChipIcon(fav) {
   if (fav.icon) {
     const img = document.createElement("img");
@@ -138,13 +161,12 @@ function buildFavChip(fav, index) {
   chip.title = (fav.title ? fav.title + " — " : "") + fav.url;
   chip.appendChild(buildChipIcon(fav));
 
-  // Hover "..." button -> options menu (kept subtle so delete isn't one click).
   const more = document.createElement("button");
   more.className = "chip-menu-btn";
   more.type = "button";
   more.title = "Options";
   more.setAttribute("aria-label", "Favorite options");
-  more.textContent = "⋯"; // horizontal ellipsis
+  more.textContent = "⋯";
   more.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -153,7 +175,6 @@ function buildFavChip(fav, index) {
   });
   chip.appendChild(more);
 
-  // Right-click also opens the menu.
   chip.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     openChipMenu(e.clientX, e.clientY, index, fav);
@@ -278,7 +299,6 @@ function openChipMenu(x, y, index, fav) {
       await deleteFavorite(index);
     }
   };
-  // Keep the menu on-screen.
   menu.style.display = "block";
   const mw = menu.offsetWidth || 160;
   const mh = menu.offsetHeight || 80;
@@ -286,6 +306,89 @@ function openChipMenu(x, y, index, fav) {
   const top = Math.min(y, window.innerHeight - mh - 8);
   menu.style.left = Math.max(8, left) + "px";
   menu.style.top = Math.max(8, top) + "px";
+}
+
+// ---------- appearance: custom logo + wallpaper ----------
+
+let appearanceInput = null;
+let appearanceHandler = null;
+
+function pickAppearanceImage(handler) {
+  if (!appearanceInput) {
+    appearanceInput = document.createElement("input");
+    appearanceInput.type = "file";
+    appearanceInput.accept = "image/*";
+    appearanceInput.style.display = "none";
+    appearanceInput.addEventListener("change", async () => {
+      const file = appearanceInput.files && appearanceInput.files[0];
+      appearanceInput.value = "";
+      const h = appearanceHandler;
+      appearanceHandler = null;
+      if (file && h) {
+        try { await h(file); } catch (e) { console.error("appearance upload failed:", e); }
+      }
+    });
+    document.body.appendChild(appearanceInput);
+  }
+  appearanceHandler = handler;
+  appearanceInput.click();
+}
+
+async function applyAppearance() {
+  const got = await api.storage.local.get(["customLogo", "customWallpaper"]);
+  const logo = document.getElementById("site-logo");
+  if (logo) {
+    logo.src = got.customLogo || logo.dataset.defaultSrc || logo.src;
+  }
+  const defBg = document.body.dataset.defaultBg;
+  if (got.customWallpaper) {
+    document.body.style.backgroundImage = 'url("' + got.customWallpaper + '")';
+  } else if (defBg) {
+    document.body.style.backgroundImage = 'url("' + defBg + '")';
+  }
+}
+
+function initSettingsMenu() {
+  const btn = document.getElementById("settings-btn");
+  const menu = document.getElementById("settings-menu");
+  if (!btn || !menu) return;
+
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    menu.style.display = (menu.style.display === "block") ? "none" : "block";
+  });
+  document.addEventListener("click", (e) => {
+    if (e.target !== btn && !menu.contains(e.target)) menu.style.display = "none";
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") menu.style.display = "none"; });
+
+  const changeLogo = document.getElementById("change-logo");
+  const resetLogo = document.getElementById("reset-logo");
+  const changeWall = document.getElementById("change-wallpaper");
+  const resetWall = document.getElementById("reset-wallpaper");
+
+  if (changeLogo) changeLogo.addEventListener("click", () => {
+    menu.style.display = "none";
+    pickAppearanceImage(async (file) => {
+      const data = await fileToScaledDataUrl(file, 320, "image/png");
+      await api.storage.local.set({ customLogo: data });
+    });
+  });
+  if (resetLogo) resetLogo.addEventListener("click", async () => {
+    menu.style.display = "none";
+    await api.storage.local.remove("customLogo");
+  });
+  if (changeWall) changeWall.addEventListener("click", () => {
+    menu.style.display = "none";
+    pickAppearanceImage(async (file) => {
+      const data = await fileToScaledDataUrl(file, 1920, "image/jpeg", 0.82);
+      await api.storage.local.set({ customWallpaper: data });
+    });
+  });
+  if (resetWall) resetWall.addEventListener("click", async () => {
+    menu.style.display = "none";
+    await api.storage.local.remove("customWallpaper");
+  });
 }
 
 // ---------- collapsible (shared by both panels) ----------
@@ -331,6 +434,8 @@ function wire() {
 
   initCollapsible("recent-section", "recent-toggle", "recentCollapsed");
   initCollapsible("favorites-section", "favorites-toggle", "favoritesCollapsed");
+  initSettingsMenu();
+  applyAppearance();
   renderRecent();
   renderFavorites();
 }
@@ -345,4 +450,5 @@ api.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== "local") return;
   if (changes.recentSites) renderRecent();
   if (changes.favorites) renderFavorites();
+  if (changes.customLogo || changes.customWallpaper) applyAppearance();
 });
