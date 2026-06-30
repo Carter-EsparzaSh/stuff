@@ -1,20 +1,16 @@
 // sections.js
-// Renders the "Recent Websites" and "Favorite Websites" sections on the new
-// tab page and handles adding/deleting favorites and the collapsible state.
+// Recent Websites -> full rows in the sidebar (collapsible).
+// Favorite Websites -> add form stays in the sidebar (collapsible); the saved
+// sites render as favicons under the search bar.
 
 const api = (typeof browser !== "undefined") ? browser : chrome;
 
 // ---------- helpers ----------
 
 function hostnameOf(url) {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch (e) {
-    return url;
-  }
+  try { return new URL(url).hostname.replace(/^www\./, ""); } catch (e) { return url; }
 }
 
-// Ensure a user-entered URL has a scheme so links and favicons work.
 function normalizeUrl(raw) {
   const value = (raw || "").trim();
   if (!value) return "";
@@ -22,26 +18,19 @@ function normalizeUrl(raw) {
   return "https://" + value;
 }
 
-// Deterministic pastel color for a string, used for letter-avatar fallbacks.
 function colorFor(text) {
   let hash = 0;
-  for (let i = 0; i < text.length; i++) {
-    hash = text.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  const hue = Math.abs(hash) % 360;
-  return `hsl(${hue}, 70%, 55%)`;
+  for (let i = 0; i < text.length; i++) hash = text.charCodeAt(i) + ((hash << 5) - hash);
+  return `hsl(${Math.abs(hash) % 360}, 70%, 55%)`;
 }
 
-// Build a favicon element: tries a favicon service, falls back to a letter avatar.
 function buildFavicon(url, title) {
   const host = hostnameOf(url);
   const letter = (title || host || "?").trim().charAt(0).toUpperCase() || "?";
-
   const fallback = document.createElement("span");
   fallback.className = "favicon favicon-letter";
   fallback.textContent = letter;
   fallback.style.background = colorFor(host || title || "?");
-
   const img = document.createElement("img");
   img.className = "favicon";
   img.alt = "";
@@ -49,73 +38,95 @@ function buildFavicon(url, title) {
   img.width = 24;
   img.height = 24;
   img.referrerPolicy = "no-referrer";
-  img.src = "https://www.google.com/s2/favicons?domain=" +
-    encodeURIComponent(host) + "&sz=64";
+  img.src = "https://www.google.com/s2/favicons?domain=" + encodeURIComponent(host) + "&sz=64";
   img.addEventListener("error", () => {
     if (img.parentNode) img.parentNode.replaceChild(fallback, img);
   });
-
   return img;
 }
 
-function clear(node) {
-  while (node.firstChild) node.removeChild(node.firstChild);
-}
+function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
 
-// ---------- Recent Websites ----------
+// ---------- Recent Websites (sidebar rows) ----------
+
+function buildSiteRow(site) {
+  const li = document.createElement("li");
+  li.className = "site-row";
+  const link = document.createElement("a");
+  link.className = "site-link";
+  link.href = site.url;
+  link.title = site.url;
+  link.appendChild(buildFavicon(site.url, site.title));
+  const text = document.createElement("span");
+  text.className = "site-text";
+  const titleEl = document.createElement("span");
+  titleEl.className = "site-title";
+  titleEl.textContent = site.title || hostnameOf(site.url);
+  const urlEl = document.createElement("span");
+  urlEl.className = "site-url";
+  urlEl.textContent = site.url;
+  text.appendChild(titleEl);
+  text.appendChild(urlEl);
+  link.appendChild(text);
+  li.appendChild(link);
+  return li;
+}
 
 async function renderRecent() {
   const list = document.getElementById("recent-list");
   const empty = document.getElementById("recent-empty");
   if (!list) return;
-
   const stored = await api.storage.local.get("recentSites");
   const sites = Array.isArray(stored.recentSites) ? stored.recentSites : [];
-
   clear(list);
-
-  if (sites.length === 0) {
-    if (empty) empty.style.display = "block";
-    return;
-  }
-  if (empty) empty.style.display = "none";
-
-  for (const site of sites) {
-    list.appendChild(buildSiteRow(site, { favorite: false }));
-  }
+  if (empty) empty.style.display = sites.length === 0 ? "block" : "none";
+  for (const site of sites) list.appendChild(buildSiteRow(site));
 }
 
-// ---------- Favorite Websites ----------
+// ---------- Favorite Websites (favicons under the search bar) ----------
 
 async function getFavorites() {
   const stored = await api.storage.local.get("favorites");
   return Array.isArray(stored.favorites) ? stored.favorites : [];
 }
 
-async function renderFavorites() {
-  const list = document.getElementById("favorites-list");
-  const empty = document.getElementById("favorites-empty");
-  if (!list) return;
+function buildFavChip(fav, index) {
+  const chip = document.createElement("a");
+  chip.className = "fav-chip";
+  chip.href = fav.url;
+  chip.title = (fav.title ? fav.title + " — " : "") + fav.url;
+  chip.appendChild(buildFavicon(fav.url, fav.title));
 
-  const favorites = await getFavorites();
-  clear(list);
-
-  if (favorites.length === 0) {
-    if (empty) empty.style.display = "block";
-    return;
-  }
-  if (empty) empty.style.display = "none";
-
-  favorites.forEach((fav, index) => {
-    list.appendChild(buildSiteRow(fav, { favorite: true, index }));
+  const del = document.createElement("button");
+  del.className = "chip-delete";
+  del.type = "button";
+  del.title = "Remove from favorites";
+  del.setAttribute("aria-label", "Remove from favorites");
+  del.textContent = "×";
+  del.addEventListener("click", async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    await deleteFavorite(index);
+    renderFavorites();
   });
+  chip.appendChild(del);
+  return chip;
+}
+
+async function renderFavorites() {
+  const bar = document.getElementById("favorites-bar");
+  const empty = document.getElementById("favorites-empty");
+  const favorites = await getFavorites();
+  if (empty) empty.style.display = favorites.length === 0 ? "block" : "none";
+  if (!bar) return;
+  clear(bar);
+  favorites.forEach((fav, index) => bar.appendChild(buildFavChip(fav, index)));
 }
 
 async function addFavorite(name, url) {
   const cleanUrl = normalizeUrl(url);
   if (!cleanUrl) return false;
   const title = (name || "").trim() || hostnameOf(cleanUrl);
-
   const favorites = await getFavorites();
   favorites.push({ title, url: cleanUrl, time: Date.now() });
   await api.storage.local.set({ favorites });
@@ -129,81 +140,30 @@ async function deleteFavorite(index) {
   await api.storage.local.set({ favorites });
 }
 
-// ---------- shared row builder ----------
-
-function buildSiteRow(site, opts) {
-  const li = document.createElement("li");
-  li.className = "site-row";
-
-  const link = document.createElement("a");
-  link.className = "site-link";
-  link.href = site.url;
-  link.title = site.url;
-
-  link.appendChild(buildFavicon(site.url, site.title));
-
-  const text = document.createElement("span");
-  text.className = "site-text";
-
-  const titleEl = document.createElement("span");
-  titleEl.className = "site-title";
-  titleEl.textContent = site.title || hostnameOf(site.url);
-
-  const urlEl = document.createElement("span");
-  urlEl.className = "site-url";
-  urlEl.textContent = site.url;
-
-  text.appendChild(titleEl);
-  text.appendChild(urlEl);
-  link.appendChild(text);
-  li.appendChild(link);
-
-  if (opts.favorite) {
-    const del = document.createElement("button");
-    del.className = "delete-btn";
-    del.type = "button";
-    del.title = "Remove from favorites";
-    del.setAttribute("aria-label", "Remove from favorites");
-    del.textContent = "×"; // ×
-    del.addEventListener("click", async (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      await deleteFavorite(opts.index);
-      renderFavorites();
-    });
-    li.appendChild(del);
-  }
-
-  return li;
-}
-
-// ---------- collapsible ----------
-
-async function initCollapsible() {
-  const toggle = document.getElementById("recent-toggle");
-  const section = document.getElementById("recent-section");
-  if (!toggle || !section) return;
-
-  const stored = await api.storage.local.get("recentCollapsed");
-  const collapsed = stored.recentCollapsed === true;
-  setCollapsed(section, toggle, collapsed);
-
-  toggle.addEventListener("click", async () => {
-    const nowCollapsed = !section.classList.contains("collapsed");
-    setCollapsed(section, toggle, nowCollapsed);
-    await api.storage.local.set({ recentCollapsed: nowCollapsed });
-  });
-}
+// ---------- collapsible (shared by both panels) ----------
 
 function setCollapsed(section, toggle, collapsed) {
   section.classList.toggle("collapsed", collapsed);
   toggle.setAttribute("aria-expanded", String(!collapsed));
-  toggle.textContent = collapsed ? "▸" : "▾"; // ▸ / ▾
+  toggle.textContent = collapsed ? "▸" : "▾"; // > / v
+}
+
+async function initCollapsible(sectionId, toggleId, storageKey) {
+  const toggle = document.getElementById(toggleId);
+  const section = document.getElementById(sectionId);
+  if (!toggle || !section) return;
+  const stored = await api.storage.local.get(storageKey);
+  setCollapsed(section, toggle, stored[storageKey] === true);
+  toggle.addEventListener("click", async () => {
+    const nowCollapsed = !section.classList.contains("collapsed");
+    setCollapsed(section, toggle, nowCollapsed);
+    await api.storage.local.set({ [storageKey]: nowCollapsed });
+  });
 }
 
 // ---------- wiring ----------
 
-document.addEventListener("DOMContentLoaded", () => {
+function wire() {
   const form = document.getElementById("favorite-form");
   if (form) {
     form.addEventListener("submit", async (e) => {
@@ -221,12 +181,18 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  initCollapsible();
+  initCollapsible("recent-section", "recent-toggle", "recentCollapsed");
+  initCollapsible("favorites-section", "favorites-toggle", "favoritesCollapsed");
   renderRecent();
   renderFavorites();
-});
+}
 
-// Live-update the recent list when the background script records a new visit.
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", wire);
+} else {
+  wire();
+}
+
 api.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== "local") return;
   if (changes.recentSites) renderRecent();
