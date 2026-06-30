@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html>
     <head>
+        <meta charset="UTF-8">
         <title>New Tab</title>
         <style>
             body {
@@ -281,17 +282,21 @@
                 height: 40px;
                 border-radius: 50%;
                 border: 1px solid rgba(255, 255, 255, 0.6);
-                background: rgba(255, 255, 255, 0.35);
-                color: #1d6fa5;
-                font-size: 20px;
+                background-color: rgba(255, 255, 255, 0.35);
+                background-image: url("./Images/vista_pc.png");
+                background-repeat: no-repeat;
+                background-position: center;
+                background-size: 26px 26px;
+                color: transparent;
+                font-size: 0;
                 line-height: 1;
                 cursor: pointer;
                 backdrop-filter: blur(10px);
                 -webkit-backdrop-filter: blur(10px);
                 box-shadow: 0 4px 14px rgba(10, 70, 110, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.7);
-                transition: transform 0.12s ease, background 0.12s ease;
+                transition: transform 0.12s ease, background-color 0.12s ease;
             }
-            .settings-btn:hover { transform: scale(1.08); background: rgba(255, 255, 255, 0.55); }
+            .settings-btn:hover { transform: scale(1.08); background-color: rgba(255, 255, 255, 0.55); }
             .settings-menu {
                 position: fixed;
                 left: 18px;
@@ -388,7 +393,7 @@
         </aside>
 
         <!-- Appearance settings -->
-        <button id="settings-btn" class="settings-btn" type="button" title="Appearance" aria-label="Appearance settings">⚙</button>
+        <button id="settings-btn" class="settings-btn" type="button" title="Appearance" aria-label="Appearance settings"></button>
         <div id="settings-menu" class="settings-menu" style="display:none;">
             <button class="settings-item" id="change-logo" type="button">Upload logo…</button>
             <button class="settings-item" id="reset-logo" type="button">Reset logo</button>
